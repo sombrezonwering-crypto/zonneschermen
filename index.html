@@ -1428,6 +1428,23 @@ window.OFFA = (function () {
     if (!r.ok || !j || (j.success !== true && j.success !== 'true')) throw new Error('FormSubmit ' + r.status + (j && j.message ? ': ' + j.message : ''));
     return j;
   }
+  function leesbaar(el) {
+    var BL = /^(DIV|P|H1|H2|H3|H4|LI|UL|OL|TR|TABLE|SECTION|HR|BR)$/, out = '';
+    (function w(n) {
+      if (n.nodeType === 3) { out += n.nodeValue.replace(/\s+/g, ' '); return; }
+      if (n.nodeType !== 1) return;
+      var t = n.tagName; if (/^(STYLE|SCRIPT|IMG)$/.test(t)) return;
+      if (t === 'TR') { var c = []; Array.prototype.forEach.call(n.children, function (x) { var v = (x.innerText || x.textContent || '').replace(/\s+/g, ' ').trim(); if (v) c.push(v.replace(/([a-z0-9\)])([A-Z][A-Za-z\/ ]{2,18}: )/g, '$1\n      $2').replace(/(€ [\d.,]+)(excl)/g, '$1 $2')); }); if (c.length) out += '\n  ' + c.join('\n      → '); return; }
+      if (t === 'LI') out += '\n  • '; else if (/^H[1-4]$/.test(t)) out += '\n\n'; else if (BL.test(t)) out += '\n';
+      Array.prototype.forEach.call(n.childNodes, w);
+      if (/^H[1-4]$/.test(t)) out += '\n' + '-'.repeat(40); if (t === 'TABLE') out += '\n';
+    })(el);
+    return out.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  }
+  function offerteTekst(el, ref) {
+    var l = '═'.repeat(44);
+    return l + '\n  CONTROLE-EXEMPLAAR (TEKSTVERSIE)\n  Niet rechtstreeks aan de klant sturen\n  Referentie: ' + ref + '\n' + l + '\n\n' + leesbaar(el) + '\n\n' + l + '\n  EINDE CONTROLE-EXEMPLAAR\n' + l;
+  }
   function zonderFiles(fd) { var n = new FormData(); fd.forEach(function (v, k) { if (typeof v === 'string') n.append(k, v); }); return n; }
   function blobText(b) { return new Promise(function (res) { var r = new FileReader(); r.onload = function () { res(r.result); }; r.readAsText(b); }); }
   function veld(body, naam) { if (body instanceof FormData) return body.get(naam); try { return JSON.parse(body)[naam]; } catch (e) { return null; } }
@@ -1468,7 +1485,7 @@ window.OFFA = (function () {
       if (!OFF.sent[k2]) {
         var metBijlagen = false; try { metBijlagen = localStorage.getItem('off_formspree_bijlagen') === 'ja'; } catch (e0) {}
         if (metBijlagen) { try { await post(url, fd); OFF.sent[k2] = 1; } catch (e1) { metBijlagen = false; } }
-        if (!OFF.sent[k2]) { var t = zonderFiles(fd); t.delete('PROJECTBESTAND_JSON'); await post(url, t); OFF.sent[k2] = 1; }
+        if (!OFF.sent[k2]) { var t = zonderFiles(fd); t.delete('PROJECTBESTAND_JSON'); try { var tf = new FormData(); t.forEach(function (v, k) { tf.append(k, v); }); tf.append('_captcha', 'false'); tf.append('_template', 'table'); await postFS(tf); } catch (eFS) { await post(url, t); } OFF.sent[k2] = 1; }
       }
       status.werkbon = true;
     } catch (e) { status.werkbon = e.message || false; }
@@ -1484,9 +1501,9 @@ window.OFFA = (function () {
           bijlagen.forEach(function (x) { f1.append(x[0], x[1], x[1].name || x[0]); });
           try { await postFS(f1); OFF.viaFS = true; }
           catch (e2) {
-            var tekst = ($('offerte_print') && $('offerte_print').innerText) || '';
+            var tekst = $('offerte_print') ? offerteTekst($('offerte_print'), ref) : '';
             var f1b = new FormData(); f1b.append('email', email || ''); f1b.append('_subject', onderwerpOff); f1b.append('OFFERTE_REF', ref);
-            f1b.append('bericht', bericht + '\n\nLET OP: de PDF kon niet als bijlage worden meegestuurd (' + e2.message + '). Hieronder de offertetekst; de PDF staat op het toestel van de verkoper.'); f1b.append('OFFERTE_TEKST', tekst); f1b.append('PROJECTBESTAND_JSON', await blobText(json));
+            f1b.append('bericht', bericht + '\n\nLET OP: de PDF kon niet als bijlage worden meegestuurd (' + e2.message + '). Hieronder de offertetekst; de PDF staat op het toestel van de verkoper.'); f1b.append('OFFERTE_TEKST', tekst);
             await post(url, f1b); OFF.zonderPdf = true;
           }
           OFF.sent[k1] = 1;
@@ -1595,6 +1612,7 @@ window.OFFA = (function () {
 </script>
 </body>
 </html>
+
 
 
 
